@@ -1,6 +1,6 @@
 # 01 — Business process (As-Is / To-Be)
 
-content-talks-web คือเว็บเดโมหน้าเดียว (Next.js) ที่แสดงดัชนีงานพูด (talks) 2 รายการที่เขียนมือในโค้ด ผู้เยี่ยมชม portfolio ค้นหาและกรอง All / Upcoming / Past ได้ และเอเจนต์เรียกข้อมูลเดียวกันผ่าน endpoint MCP แบบ JSON-RPC ที่ไม่มี state ไม่มี backend หรือที่เก็บข้อมูล
+content-talks-web คือเว็บเดโมหน้าเดียว (Next.js) ที่แสดงดัชนีงานพูด (talks) 2 รายการที่เขียนมือในโค้ด ผู้เยี่ยมชม portfolio เห็นรายการแบ่งเป็นกลุ่ม Upcoming และ Past (หน้าเว็บไม่มีช่องค้นหาหรือตัวกรอง) และสคริปต์หรือ client ที่เรียก JSON-RPC แบบกำหนดเองได้ข้อมูลชุดเดียวกันผ่าน endpoint `/api/mcp` (MCP แบบย่อย ไม่ใช่ MCP เต็มรูปแบบ) ที่ไม่มี state ไม่มี backend หรือที่เก็บข้อมูล
 
 Last reviewed: 2026-11-28 · commit `ea896d7`
 
@@ -13,29 +13,32 @@ flowchart LR
   PAGE --> HTML["HTML built with server day (isoDay)"]
   HTML --> HYD["TalksToday hydrates, uses visitor day"]
   HYD --> TICK["re-group every 60 s and on tab visible"]
-  TICK --> VIEW["filterTalks: search + All/Upcoming/Past"]
-  HTML -->|"JS off or before hydration"| STALE["status may use build day (up to 1 day old)"]
+  TICK --> VIEW["TalksView: group Upcoming / Past (no search or filter UI)"]
+  HTML -->|"JS off or before hydration"| STALE["status uses build day (may be older than 1 day)"]
   V --> MCPP["GET /mcp (docs page from lib/mcp-tools.ts)"]
-  AGENT["MCP client"] --> RPC["POST /api/mcp JSON-RPC"]
+  AGENT["Script / custom JSON-RPC client"] --> RPC["POST /api/mcp JSON-RPC"]
   RPC --> M{"method"}
   M -->|"initialize, tools/list"| META["server info, TOOLS"]
-  M -->|"tools/call get_all, get_by_id, search"| LIST
-  M -->|"unknown method, tool or id, bad JSON"| ERR["HTTP 400 JSON-RPC error"]
+  M -->|"tools/call get_all, get_by_id, search (filterTalks)"| LIST
+  M -->|"unknown method, tool or id, bad JSON"| ERR["POST: HTTP 400 JSON-RPC error"]
   V -->|"/more-projects"| REDIR["308 redirect to bookchaowalit.com"]
   PAGE -.->|"errors only, if DSN set"| SENTRY["Sentry (PII scrubbed)"]
   RPC -.-> SENTRY
-  PUSH["push or PR to main"] --> CI["GitHub CI: lint, typecheck, tests 88% gate, build, security scan"]
+  PUSH["push or PR to main"] --> CI["GitHub CI: lint, typecheck, tests 88% gate, build, security scan (no deploy job)"]
+  PUSH -.->|"separate path"| VDEP["Vercel deploy: Git link points to old repo, push does not deploy [ต้องยืนยัน]"]
 ```
 
 Sources: `lib/talks.ts`, `app/page.tsx`, `components/talks-today.tsx`, `app/api/mcp/route.ts`, `lib/mcp-tools.ts`, `app/mcp/page.tsx`, `next.config.ts`, `lib/sentry.ts`, `.github/workflows/ci.yml`, `README.md`, `PRODUCT.md`
 
 ข้อเท็จจริงสำคัญจากโค้ด:
 
+- ตัวกรอง All/Upcoming/Past และการค้นหามีเฉพาะใน `filterTalks` ที่เครื่องมือ MCP `search` เรียก (ค้นหาอย่างเดียว) หน้าเว็บแสดงแค่สองกลุ่ม
 - Upcoming/Past ไม่ถูกเก็บ แต่คำนวณจากวันที่ของ talk เทียบกับวันนี้ (talk ที่วันนี้ยังนับเป็น Upcoming); ทั้งสองรายการเป็น Past
-- ตอน render ฝั่งเซิร์ฟเวอร์ที่ไม่มี "วันนี้" ของผู้เยี่ยมชม ตัวกรองสถานะใช้ได้เฉพาะเมื่อมี `today`
-- ข้อผิดพลาดของ `/api/mcp` ทุกชนิดตอบ HTTP 400 (รวม parse error) ไม่มี auth ไม่เก็บข้อมูล
-- Sentry เปิดเฉพาะเมื่อมี `NEXT_PUBLIC_SENTRY_DSN` (`enabled: Boolean(dsn)`) ค่าที่ตั้งบน Vercel: [ต้องยืนยัน] (PRODUCT.md ระบุว่าตั้งแล้ว)
-- ขั้นตอน deploy: ไม่มี workflow deploy ใน repo; PRODUCT.md (2026-10-23) บอกว่า Vercel Git link ชี้ repo เก่า ทำให้ push ไม่ deploy [ต้องยืนยัน] ว่ายังเป็นจริงอยู่
+- HTML ที่ cache จัดกลุ่มด้วยวัน build (ISR `revalidate = 86400` คือเวลาก่อนเริ่มสร้างใหม่ ไม่ใช่อายุสูงสุดของ HTML ที่เสิร์ฟ จึงอาจเก่ากว่า 1 วันก่อน hydration หรือเมื่อปิด JS)
+- ข้อผิดพลาดของ `POST /api/mcp` ทุกชนิดตอบ HTTP 400 (รวม parse error); `GET` ตอบ 405 ไม่มี auth ไม่เก็บข้อมูล
+- `/api/mcp` เป็น JSON-RPC แบบย่อย (`initialize`, `tools/list`, `tools/call`) `tools/call` คืนข้อมูลใน `result.talks`/`result.talk` ไม่ใช่ `content` ที่ client MCP มาตรฐานคาดไว้ จึงอาจถูกปฏิเสธ (ตาม `components/mcp-docs.tsx`)
+- Sentry เปิดเฉพาะเมื่อมี `NEXT_PUBLIC_SENTRY_DSN` (`enabled: Boolean(dsn)`) `beforeSend` (`lib/sentry.ts`) ลบ request, user, breadcrumbs, extra, contexts นอก os/runtime/browser/device/app, ตัด query/hash ใน URL และข้อความ error, ลบ frame vars ค่าที่ตั้งบน Vercel: [ต้องยืนยัน] (PRODUCT.md ระบุว่าตั้งแล้ว)
+- ขั้นตอน deploy: GitHub CI กับ deploy เป็นคนละเส้นทาง ไม่มี workflow deploy และไม่มี `vercel.json` ใน repo; PRODUCT.md (2026-10-23) บอกว่า Vercel Git link ชี้ repo เก่า ทำให้ push ไม่ deploy [ต้องยืนยัน] ว่ายังเป็นจริงอยู่
 
 ## To-Be (จาก PRODUCT.md §Live URL and deploy state, §Known limits)
 
@@ -44,10 +47,10 @@ flowchart LR
   V["Visitor browser"] --> PAGE["GET / (ISR)"]
   PAGE --> NEUTRAL["HTML: status-neutral list"]
   NEUTRAL --> HYD["TalksToday: group once visitor day is known"]
-  HYD --> VIEW["filterTalks: search + All/Upcoming/Past"]
-  AGENT["MCP client"] --> RPC["POST /api/mcp JSON-RPC"]
-  PUSH["push to main"] --> CI["GitHub CI"]
-  CI --> DEPLOY["Vercel Git link to content-talks-web deploys"]
+  HYD --> VIEW["TalksView: group Upcoming / Past"]
+  AGENT["Script / custom JSON-RPC client"] --> RPC["POST /api/mcp JSON-RPC"]
+  PUSH["push to main"] --> CI["GitHub CI (checks only)"]
+  PUSH --> DEPLOY["Vercel Git link to content-talks-web deploys (not gated by CI unless Deployment Checks are set [ต้องยืนยัน])"]
   DEPLOY --> PAGE
 ```
 
@@ -57,7 +60,7 @@ Sources: `PRODUCT.md` (owner action D9; "Full fix" in Known limits, Codex review
 
 | ID | As-Is → To-Be | Status | Owner | Evidence |
 |---|---|---|---|---|
-| G1 | HTML ที่ cache ใช้วัน build จัดกลุ่ม Upcoming/Past (ผิดได้ถึง 1 วันก่อน JS ทำงาน) → HTML เป็น status-neutral แล้วจัดกลุ่มเมื่อรู้วันของผู้เยี่ยมชม | todo | claude | `PRODUCT.md` §Known limits; `components/talks-today.tsx` |
+| G1 | HTML ที่ cache ใช้วัน build จัดกลุ่ม Upcoming/Past (อาจผิดเกิน 1 วันก่อน JS ทำงานหรือเมื่อปิด JS) → HTML เป็น status-neutral แล้วจัดกลุ่มเมื่อรู้วันของผู้เยี่ยมชม | todo | claude | `PRODUCT.md` §Known limits; `components/talks-today.tsx` |
 | G2 | Vercel Git link ชี้ repo เก่า push ไม่ deploy (ตาม PRODUCT.md 2026-10-23) → เชื่อม Vercel Git กับ `content-talks-web` | decide | owner | `PRODUCT.md` owner action D9 [ต้องยืนยัน] สถานะปัจจุบัน |
 
 ## Open questions
