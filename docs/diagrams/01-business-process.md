@@ -25,7 +25,7 @@ flowchart LR
   PAGE -.->|"errors only, if DSN set"| SENTRY["Sentry (PII scrubbed)"]
   RPC -.-> SENTRY
   PUSH["push or PR to main"] --> CI["GitHub CI: lint, typecheck, tests 88% gate, build, security scan (no deploy job)"]
-  PUSH -.->|"separate path"| VDEP["Vercel deploy: Git link points to old repo, push does not deploy [ต้องยืนยัน]"]
+  PUSH -.->|"separate path"| VDEP["Vercel deploy: Vercel Git link deploys push to main (verified 2026-11-28)"]
 ```
 
 Sources: `lib/talks.ts`, `app/page.tsx`, `components/talks-today.tsx`, `app/api/mcp/route.ts`, `lib/mcp-tools.ts`, `app/mcp/page.tsx`, `next.config.ts`, `lib/sentry.ts`, `.github/workflows/ci.yml`, `README.md`, `PRODUCT.md`
@@ -38,7 +38,7 @@ Sources: `lib/talks.ts`, `app/page.tsx`, `components/talks-today.tsx`, `app/api/
 - ข้อผิดพลาดของ `POST /api/mcp` ทุกชนิดตอบ HTTP 400 (รวม parse error); `GET` ตอบ 405 ไม่มี auth ไม่เก็บข้อมูล
 - `/api/mcp` เป็น JSON-RPC แบบย่อย (`initialize`, `tools/list`, `tools/call`) `tools/call` คืนข้อมูลใน `result.talks`/`result.talk` ไม่ใช่ `content` ที่ client MCP มาตรฐานคาดไว้ จึงอาจถูกปฏิเสธ (ตาม `components/mcp-docs.tsx`)
 - Sentry เปิดเฉพาะเมื่อมี `NEXT_PUBLIC_SENTRY_DSN` (`enabled: Boolean(dsn)`) `beforeSend` (`lib/sentry.ts`) ลบ request, user, breadcrumbs, extra, contexts นอก os/runtime/browser/device/app, ตัด query/hash ใน URL และข้อความ error, ลบ frame vars ค่าที่ตั้งบน Vercel: [ต้องยืนยัน] (PRODUCT.md ระบุว่าตั้งแล้ว)
-- ขั้นตอน deploy: GitHub CI กับ deploy เป็นคนละเส้นทาง ไม่มี workflow deploy และไม่มี `vercel.json` ใน repo; PRODUCT.md (2026-10-23) บอกว่า Vercel Git link ชี้ repo เก่า ทำให้ push ไม่ deploy [ต้องยืนยัน] ว่ายังเป็นจริงอยู่
+- ขั้นตอน deploy: GitHub CI กับ deploy เป็นคนละเส้นทาง ไม่มี workflow deploy และไม่มี `vercel.json` ใน repo; Vercel Git link ของโปรเจกต์ `bookchaowalit-talks-frontend` deploy push ไป `main` (ตรวจผ่าน Vercel API 2026-11-28); production รันตรงกับ `main` HEAD ab36e0b (deploy ผ่าน Vercel Git, ตรวจ 2026-11-28)
 
 ## To-Be (จาก PRODUCT.md §Live URL and deploy state, §Known limits)
 
@@ -61,9 +61,8 @@ Sources: `PRODUCT.md` (owner action D9; "Full fix" in Known limits, Codex review
 | ID | As-Is → To-Be | Status | Owner | Evidence |
 |---|---|---|---|---|
 | G1 | HTML ที่ cache ใช้วัน build จัดกลุ่ม Upcoming/Past (อาจผิดเกิน 1 วันก่อน JS ทำงานหรือเมื่อปิด JS) → HTML เป็น status-neutral แล้วจัดกลุ่มเมื่อรู้วันของผู้เยี่ยมชม | todo | claude | `PRODUCT.md` §Known limits; `components/talks-today.tsx` |
-| G2 | Vercel Git link ชี้ repo เก่า push ไม่ deploy (ตาม PRODUCT.md 2026-10-23) → เชื่อม Vercel Git กับ `content-talks-web` | decide | owner | `PRODUCT.md` owner action D9 [ต้องยืนยัน] สถานะปัจจุบัน |
+| G2 | Vercel Git link ชี้ repo เก่า push ไม่ deploy (ตาม PRODUCT.md 2026-10-23) → เชื่อม Vercel Git กับ `content-talks-web` | done | owner | `PRODUCT.md` owner action D9; Vercel API 2026-11-28: project `bookchaowalit-talks-frontend` Git link → `bookchaowalit-website/content-talks-web`, production branch `main` |
 
 ## Open questions
 
-- Vercel project ยังเชื่อม repo เก่าอยู่หรือไม่ (PRODUCT.md เขียนไว้ 2026-10-23; โค้ดใน repo ยืนยันไม่ได้)
 - `NEXT_PUBLIC_SENTRY_DSN` ตั้งบน production อยู่หรือไม่ (ยืนยันจากโค้ดไม่ได้)
