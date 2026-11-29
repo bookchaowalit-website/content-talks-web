@@ -25,7 +25,7 @@ flowchart LR
   PAGE -.->|"errors only, if DSN set"| SENTRY["Sentry (PII scrubbed)"]
   RPC -.-> SENTRY
   PUSH["push or PR to main"] --> CI["GitHub CI: lint, typecheck, tests 88% gate, build, security scan (no deploy job)"]
-  PUSH -.->|"separate path"| VDEP["Vercel deploy: Vercel Git link deploys push to main (verified 2026-11-28)"]
+  PUSH -.->|"separate path"| VDEP["Vercel deploy: Vercel Git link builds each push to main, production updates when the build succeeds (verified 2026-11-28)"]
 ```
 
 Sources: `lib/talks.ts`, `app/page.tsx`, `components/talks-today.tsx`, `app/api/mcp/route.ts`, `lib/mcp-tools.ts`, `app/mcp/page.tsx`, `next.config.ts`, `lib/sentry.ts`, `.github/workflows/ci.yml`, `README.md`, `PRODUCT.md`
