@@ -27,11 +27,9 @@ A portfolio visitor who wants to see a small archive UI: search, a status filter
 ## Live URL and deploy state
 
 - Live: https://talks.bookchaowalit.com (HTTP 200 on 2026-10-23).
-- Last production deploy: 2026-10-23 12:19 (+07), Vercel CLI, commit d76fb71 (the CVE patch). The Vercel project
-  `bookchaowalit-talks-frontend` has a Git link naming the old repository (`bookchaowalit/bookchaowalit-talks-frontend`),
-  so a push to `main` does not deploy. The L2 commits (status fix, truthful MCP route, tests, Sentry) stay undeployed
-  until the owner reconnects Vercel Git to `bookchaowalit-website/content-talks-web` (owner action D9). Until then the
-  live site still labels the 2025 talk "UPCOMING".
+- The Vercel project `bookchaowalit-talks-frontend` is Git-linked to this repository with production branch `main`, so
+  a push to `main` deploys (verified 2026-11-28 via the Vercel API). On that date production was main HEAD ab36e0b,
+  deployed via Vercel Git. CI and the Vercel deploy run separately.
 - `NEXT_PUBLIC_SENTRY_DSN` is set on the Vercel project (Sentry project `content-talks-web`, org `personal-yu0`).
 
 ## Boundaries
